@@ -1,0 +1,27 @@
+# The public site behind Coolify's proxy, which handles HTTPS: this Caddy only
+# serves plain HTTP on port 80 inside the stack (same rules as the public-site
+# block of the main Caddyfile).
+{
+  auto_https off
+}
+
+:80 {
+  encode gzip zstd
+  root * /srv/www
+  header {
+    Strict-Transport-Security "max-age=31536000; includeSubDomains"
+    Content-Security-Policy "default-src 'none'; img-src 'self'; style-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+    X-Content-Type-Options nosniff
+    Referrer-Policy strict-origin-when-cross-origin
+    -Server
+  }
+  # Members sign in on the member app.
+  redir /sign-in https://{$APP_DOMAIN}/portal/login 302
+  # Clean addresses: /about serves about.html.
+  try_files {path} {path}.html
+  file_server
+  handle_errors {
+    rewrite * /404.html
+    file_server
+  }
+}
