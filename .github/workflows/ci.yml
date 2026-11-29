@@ -56,6 +56,9 @@ jobs:
       - name: Tests (unit, integration, authorization matrix; 100% coverage on the money path)
         run: npm run test:coverage
 
+      - name: Production configuration check tests
+        run: node --test scripts/ops/check-production-config.test.mjs
+
       # No high-severity advisory in any dependency: what ships, and the
       # build and test tools.
       - name: Dependency audit
