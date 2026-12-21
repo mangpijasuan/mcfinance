@@ -54,8 +54,22 @@ On a **fresh** server (or after the old stack is stopped), follow Coolify's own 
 Do this in the quiet window, with the old app stopped so nothing is written during the copy.
 
 1. On the old server: `docker compose -f docker-compose.hetzner.yml stop app`, then `./scripts/ops/backup-postgres.sh` (the final backup).
-2. In Coolify, **deploy only the database first**: *Deploy*, then stop `app` if it started (it will apply migrations to an empty database, which is harmless but leaves an empty schema: step 3 replaces it).
-3. Restore the dump into the Coolify database (an officer's computer or the server, with the private key): `scripts/ops/restore-postgres.sh` against the running container (see its header for the options). The restore replaces the empty schema with the production data; then start `app`: it runs `prisma migrate deploy` and applies anything newer.
+2. In Coolify, **deploy once** so the database exists. The app starts and applies the migrations to the empty database; that is expected.
+3. **Empty the database again, restore, then restart.** The restore script refuses a database that already has tables, so first remove the empty schema, then restore from an officer's computer (the age private key never goes on the server):
+   ```bash
+   # On the Coolify server. Find the database container and its address (only on this server's private network):
+   PG=$(docker ps --format '{{.Names}}' | grep -i postgres)         # check it is the MC Finance one
+   docker stop $(docker ps --format '{{.Names}}' | grep -E '^app-')   # stop the app so nothing touches the database
+   docker exec -i "$PG" psql -U mcfinancial -d mcfinancial -c 'DROP SCHEMA public CASCADE; CREATE SCHEMA public;'
+   docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}} {{end}}' "$PG"
+   ```
+   ```bash
+   # On the officer's computer: a tunnel to that address, then the restore (see the header of the script)
+   ssh -N -L 5440:<database container address>:5432 root@SERVER_IP &
+   scripts/ops/restore-postgres.sh restore <backup> 'postgresql://mcfinancial:POSTGRES_PASSWORD@127.0.0.1:5440/mcfinancial'
+   kill %1
+   ```
+   Then in Coolify *Restart* the application: it runs `prisma migrate deploy` and applies anything newer than the backup. **Only do the `DROP SCHEMA` on a database that holds nothing but the migrations just applied.**
 4. Copy the club files into the volume (the app mounts it read-only; use a throwaway container; the volume name contains `club_files`):
    ```bash
    docker volume ls | grep club_files
