@@ -9,6 +9,10 @@
 #
 # On a server it runs psql inside the postgres container (COMPOSE_FILE, default
 # docker-compose.hetzner.yml). To check any database directly, set PSQL_URL.
+# For a database in a container that no compose file here describes (for example
+# one Coolify manages), name the container: PG_CONTAINER=<name> PG_USER=<user>
+# PG_DB=<database> (user and database default to mcfinancial). Nothing is printed
+# or needed beyond the names: the password is not used (psql runs inside the container).
 # Stop the app first (docker compose stop app), or members' sign-ins will
 # change the session tables between the two runs.
 set -euo pipefail
@@ -19,6 +23,8 @@ COMPOSE_FILE="${COMPOSE_FILE:-docker-compose.hetzner.yml}"
 q() {
   if [ -n "${PSQL_URL:-}" ]; then
     psql "$PSQL_URL" -X -At -F'|' -v ON_ERROR_STOP=1 -c "$1"
+  elif [ -n "${PG_CONTAINER:-}" ]; then
+    docker exec -i "$PG_CONTAINER" psql -U "${PG_USER:-mcfinancial}" -d "${PG_DB:-mcfinancial}" -X -At -F'|' -v ON_ERROR_STOP=1 -c "$1"
   else
     docker compose -f "$COMPOSE_FILE" exec -T postgres psql -U mcfinancial -d mcfinancial -X -At -F'|' -v ON_ERROR_STOP=1 -c "$1"
   fi
