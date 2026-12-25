@@ -88,7 +88,7 @@ describe('importing members', () => {
       `${B},Test Member ${B},,,,,`,
     )
     const p = await previewImport('members', file, both)
-    expect(p.counts).toEqual({ add: 1, update: 1, unchanged: 1, error: 0, warnings: 0 })
+    expect(p.counts).toEqual({ add: 1, update: 1, unchanged: 1, skipped: 0, error: 0, warnings: 0 })
     expect(p.rows[0]).toMatchObject({ line: 2, action: 'add', summary: 'Jane Example' })
     expect(p.rows[1]).toMatchObject({ action: 'update', changes: [{ field: 'Phone', from: null, to: '555-0199' }] })
     expect(p.rows[2]).toMatchObject({ action: 'unchanged', changes: [] })
@@ -194,7 +194,7 @@ describe('importing contributions', () => {
       `${B},2/5/2026,"$1,000.50",,voluntary,,`,
     )
     const p = await previewImport('contributions', file, both)
-    expect(p.counts).toEqual({ add: 2, update: 0, unchanged: 0, error: 0, warnings: 0 })
+    expect(p.counts).toEqual({ add: 2, update: 0, unchanged: 0, skipped: 0, error: 0, warnings: 0 })
     expect(p.rows[0].summary).toBe(`${A} · Test Member ${A} · 20 · 2026-01-05`)
     const result = await doImport('contributions', file)
     expect(result).toMatchObject({ added: 2, updated: 0 })
@@ -244,6 +244,36 @@ describe('importing contributions', () => {
     expect(p.rows[0].warnings[0]).toMatch(/^Looks already recorded: CON-.+ has the same member, date and amount\.$/)
     expect(p.rows[1].warnings).toHaveLength(2)
     expect(p.rows[1].warnings[1]).toBe('Same member, date and amount as line 2.')
+  })
+
+  it('leaves out payments already in the app when asked, records the rest, and says so', async () => {
+    await createMember('MC-SKIP-1', { portal: false })
+    await doImport('contributions', CONTRIBUTIONS(`${A},2026-01-05,20,,,,`))
+    const file = CONTRIBUTIONS(`${A},2026-01-05,20.00,,,,again`, `${A},2026-02-05,20,,,,new`, 'MC-SKIP-1,2026-01-05,20,,,,other')
+    const skip = { ...both, skipDuplicates: true }
+    const p = await previewImport('contributions', file, skip)
+    expect(p.counts).toMatchObject({ add: 2, skipped: 1, error: 0, warnings: 0 })
+    expect(p.rows[0]).toMatchObject({ action: 'skipped', warnings: [] })
+    expect(p.rows[0].skipReason).toMatch(/^Skipped: CON-.+ already has the same member, date and amount\.$/)
+    expect(p.rows.map(r => r.action)).toEqual(['skipped', 'add', 'add'])
+    // Without the option the repeat is only a warning, as before.
+    expect((await previewImport('contributions', file, both)).counts).toMatchObject({ add: 3, skipped: 0, warnings: 1 })
+
+    const result = await applyImport('contributions', file, { fileHash: fileHash(file), fileName: 'c.csv', ...skip }, ctx)
+    expect(result.added).toBe(2)
+    expect(await prisma.contribution.count()).toBe(3)
+    const entry = await prisma.auditLog.findFirstOrThrow({ where: { action: 'data.import', id: { gt: lastId } }, orderBy: { id: 'desc' } })
+    expect(entry.metadata).toMatchObject({ rows: 3, added: 2, skipped: 1, skipDuplicates: true })
+  })
+
+  it('still warns about the same payment twice inside the file, and says when everything was skipped', async () => {
+    await doImport('contributions', CONTRIBUTIONS(`${A},2026-01-05,20,,,,`))
+    const twice = await previewImport('contributions', CONTRIBUTIONS(`${A},2026-03-05,20,,,,`, `${A},2026-03-05,20,,,,`), { ...both, skipDuplicates: true })
+    expect(twice.counts).toMatchObject({ add: 2, skipped: 0, warnings: 1 })
+    const all = CONTRIBUTIONS(`${A},2026-01-05,20.00,,,,same payment, different file`)
+    await expect(applyImport('contributions', all, { fileHash: fileHash(all), ...both, skipDuplicates: true }, ctx))
+      .rejects.toThrow('There is nothing to import: all 1 rows were left out because they are already in the app.')
+    expect(await prisma.contribution.count()).toBe(1)
   })
 
   it('saves nothing if one payment fails while recording', async () => {

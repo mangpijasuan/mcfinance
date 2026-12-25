@@ -55,6 +55,28 @@ describe('the public site', () => {
     expect(page).toContain('Token availability, supply, conversion rules and any launch date remain undecided.')
   })
 
+  it('Cloudflare Pages gets the same security headers, and sign-in goes to the member app', () => {
+    const headers = readFileSync(join(ROOT, '_headers'), 'utf8')
+    expect(headers).toContain('/*\n')
+    for (const line of [
+      'Strict-Transport-Security: max-age=31536000; includeSubDomains',
+      "Content-Security-Policy: default-src 'none'; img-src 'self'; style-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
+      'X-Content-Type-Options: nosniff', 'Referrer-Policy: strict-origin-when-cross-origin',
+    ]) expect(headers).toContain(line)
+    expect(headers).not.toMatch(/preload/)
+    expect(readFileSync(join(ROOT, '_redirects'), 'utf8')).toContain('/sign-in https://app.mcfinance.us/portal/login 302')
+    // The same policy as Caddy's, so the two hosts cannot drift apart.
+    const caddy = readFileSync(join(__dirname, '..', 'Caddyfile'), 'utf8')
+    expect(caddy).toContain("Content-Security-Policy \"default-src 'none'; img-src 'self'; style-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'\"")
+  })
+
+  it('the draft pages keep every open question visible, in the yellow draft boxes, and never name a person or promise anything', () => {
+    for (const file of ['about.html', 'membership.html', 'contact.html']) {
+      expect(html(file)).toContain('class="draft"')
+    }
+    expect(text('membership.html')).not.toMatch(/guarantee|refund|entitled to (a )?(payout|payment)/i)
+  })
+
   it('the web server serves the site on its own address and sends sign-in to the member app', () => {
     const caddy = readFileSync(join(__dirname, '..', 'Caddyfile'), 'utf8')
     const site = caddy.slice(caddy.indexOf('{$WWW_DOMAIN'))

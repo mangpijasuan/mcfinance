@@ -1,0 +1,2 @@
+# Member sign in leads to the member app (Cloudflare Pages reads this file; it is not served to visitors).
+/sign-in https://app.mcfinance.us/portal/login 302
