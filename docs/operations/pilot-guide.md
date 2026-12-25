@@ -19,7 +19,7 @@ A one-month trial with the officers and a small group of members, before everyon
 
 1. Choose the pilot members and ask them. Tell them it is a trial, that their figures are being checked, and how to report anything wrong.
 2. For each pilot member, the Treasurer checks their figures once more (contributions, *Year by year*, loan).
-3. Give each pilot member access: *Members* → the member → **Portal access** → set a temporary password → **Enable access**. Give them the password in person or by phone, never in a group message.
+3. Give each pilot member access with an **activation code**: *Members* → **Activation codes** → **Download the sheet (PDF)**. Print it, cut the slips and hand each member their own (in person, never in a group message). The member opens the app, taps **First time here?**, enters their Member ID, last name and the code, and chooses their own password; officers never see or set it. A member who loses their password or slip: *Activation codes* → **One member** → their ID → read them the new code.
 4. Give each one the member page below (print it, or send it on its own).
 
 ## During the month (officers)
@@ -87,7 +87,7 @@ Thank you for trying the club's new member app. For this month it runs alongside
 
 **Sign in**
 - On your phone, open: **app.mcfinancial.us** *(or the address your officer gives you)*
-- Member ID: **MC-_____** · Password: the one your officer gave you
+- Member ID: **MC-_____** · First time: tap **First time here?** and enter your Member ID, last name and the activation code from your slip, then choose your own password (the code works once and expires after 14 days).
 - Tip: add it to your home screen (iPhone: Share → *Add to Home Screen*; Android: menu → *Add to Home screen*).
 
 **What to check**
@@ -101,3 +101,11 @@ Thank you for trying the club's new member app. For this month it runs alongside
 
 **Something wrong or confusing?**
 Tell _______________ (phone: _______________). Please say what you saw and, if you can, send a screenshot. Never send your password to anyone; officers will never ask for it.
+
+## How members get access: activation codes
+
+- *Members → Activation codes* counts the active members who cannot sign in yet, and one click downloads a PDF of cut-out slips, one per member: name, Member ID, a one-time code, and the steps. Codes are valid 14 days and work once; a new code replaces any earlier one.
+- **Batches:** to invite a few at a time (15 to 20 a week), paste their Member IDs into **A batch: paste a list of Member IDs** and download that sheet. Members who can already sign in are left out and listed with the reason. Pressing the button again for the same people replaces their codes, so print each sheet once.
+- The app stores only a keyed hash of each code, so no one can look a code up later, not even from a copy of the database. The sheet, shown to the officer who creates it, is the only copy: print it once, hand the slips out, and delete the PDF.
+- Wrong guesses are limited (five per member and thirty per address in 15 minutes), and every sheet, claim and failed attempt is in the audit log. The slip alone is not enough to take over an account without the member's Member ID and last name, and the last name is only a typo check.
+- Email sign-up and "forgot password" by email come later, once most members' emails are on file (39 of 211 are today).

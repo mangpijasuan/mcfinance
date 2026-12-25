@@ -94,6 +94,8 @@ const MATRIX: Record<string, Partial<Record<Method, Requirement>>> = {
   'portal/loans': { GET: { member: true } },
   'portal/statements': { GET: { member: true } },
   'portal/statements/[period]': { GET: { member: true } },
+  'members/activation-codes': { GET: perm('members.portal_access'), POST: perm('members.portal_access') },
+  'portal/claim': { POST: { public: true } },
   'portal/me': { GET: { member: true } },
   'portal/payments': { GET: { member: true } },
   'portal/wallet': { GET: { member: true } },

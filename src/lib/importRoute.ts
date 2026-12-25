@@ -18,7 +18,7 @@ export async function previewResponse(req: NextRequest, kind: ImportKind, princi
   const body = await readCsv(req)
   if (!body) return NextResponse.json({ error: 'Choose a CSV file to import.' }, { status: 400 })
   try {
-    return NextResponse.json(await previewImport(kind, body.csv, { canUpdateMembers: can(principal, 'members.update') }))
+    return NextResponse.json(await previewImport(kind, body.csv, { canUpdateMembers: can(principal, 'members.update'), skipDuplicates: body.skipDuplicates === true }))
   } catch (err) {
     if (err instanceof ImportError) return NextResponse.json({ error: err.message }, { status: 400 })
     throw err
@@ -32,7 +32,7 @@ export async function importResponse(req: NextRequest, kind: ImportKind, princip
   try {
     const result = await applyImport(kind, body.csv, {
       fileHash: body.fileHash, fileName: typeof body.fileName === 'string' ? body.fileName : undefined,
-      canUpdateMembers: can(principal, 'members.update'), principal,
+      canUpdateMembers: can(principal, 'members.update'), skipDuplicates: body.skipDuplicates === true, principal,
     }, auditContext(req, principal))
     return NextResponse.json(result, { status: 201 })
   } catch (err) {

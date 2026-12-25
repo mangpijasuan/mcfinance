@@ -21,6 +21,7 @@ export const STAFF_NAV_GROUPS: StaffNavGroup[] = [
 export const STAFF_NAV: GroupedStaffNavItem[] = [
   { group: 'Overview',       href: '/dashboard',      label: 'Dashboard',             icon: LayoutDashboard, permission: 'dashboard.view' },
   { group: 'Members',        href: '/members',        label: 'Members',               icon: Users,           permission: 'members.read' },
+  { group: 'Members',        href: '/members/activation', label: 'Activation codes',  icon: KeyRound,        permission: 'members.portal_access' },
   { group: 'Money',          href: '/contributions',  label: 'Contributions',         icon: Receipt,         permission: 'contributions.read' },
   { group: 'Money',          href: '/dues',           label: 'Dues',                  icon: CalendarCheck,   permission: 'contributions.read' },
   { group: 'Money',          href: '/payments',       label: 'Online Payment Review', icon: Wallet,          permission: 'payments.read', badge: 'pendingPayments' },
