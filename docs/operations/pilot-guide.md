@@ -105,6 +105,7 @@ Tell _______________ (phone: _______________). Please say what you saw and, if y
 ## How members get access: activation codes
 
 - *Members → Activation codes* counts the active members who cannot sign in yet, and one click downloads a PDF of cut-out slips, one per member: name, Member ID, a one-time code, and the steps. Codes are valid 14 days and work once; a new code replaces any earlier one.
+- **Batches:** to invite a few at a time (15 to 20 a week), paste their Member IDs into **A batch: paste a list of Member IDs** and download that sheet. Members who can already sign in are left out and listed with the reason. Pressing the button again for the same people replaces their codes, so print each sheet once.
 - The app stores only a keyed hash of each code, so no one can look a code up later, not even from a copy of the database. The sheet, shown to the officer who creates it, is the only copy: print it once, hand the slips out, and delete the PDF.
 - Wrong guesses are limited (five per member and thirty per address in 15 minutes), and every sheet, claim and failed attempt is in the audit log. The slip alone is not enough to take over an account without the member's Member ID and last name, and the last name is only a typo check.
 - Email sign-up and "forgot password" by email come later, once most members' emails are on file (39 of 211 are today).
