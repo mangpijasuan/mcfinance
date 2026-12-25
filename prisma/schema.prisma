@@ -39,16 +39,17 @@ model User {
   mfaEnabledAt     DateTime?
   mfaLastUsedStep  Int?
 
-  roles               StaffRoleAssignment[]
-  sessions            StaffSession[]
-  recoveryCodes       MfaRecoveryCode[]
-  member              Member?                       @relation(fields: [memberId], references: [id], onDelete: Restrict)
-  rewardsProposed     RewardEntry[]                 @relation("RewardActor")
-  rewardsApproved     RewardEntry[]                 @relation("RewardApprover")
-  accrualsVerified    MembershipAccrual[]           @relation("AccrualVerifier")
-  accrualsApproved    MembershipAccrual[]           @relation("AccrualApprover")
-  correctionsProposed MembershipAccrualCorrection[] @relation("CorrectionProposer")
-  correctionsApproved MembershipAccrualCorrection[] @relation("CorrectionApprover")
+  roles                 StaffRoleAssignment[]
+  sessions              StaffSession[]
+  recoveryCodes         MfaRecoveryCode[]
+  member                Member?                       @relation(fields: [memberId], references: [id], onDelete: Restrict)
+  rewardsProposed       RewardEntry[]                 @relation("RewardActor")
+  rewardsApproved       RewardEntry[]                 @relation("RewardApprover")
+  accrualsVerified      MembershipAccrual[]           @relation("AccrualVerifier")
+  accrualsApproved      MembershipAccrual[]           @relation("AccrualApprover")
+  correctionsProposed   MembershipAccrualCorrection[] @relation("CorrectionProposer")
+  correctionsApproved   MembershipAccrualCorrection[] @relation("CorrectionApprover")
+  activationCodesIssued MemberActivationCode[]        @relation("ActivationIssuer")
 
   @@unique([kind, memberId])
 }
@@ -147,6 +148,7 @@ model Member {
   rewardEntries             RewardEntry[]
   membershipAccrual         MembershipAccrual?
   membershipCorrections     MembershipAccrualCorrection[]
+  activationCodes           MemberActivationCode[]
 }
 
 model MembershipAccrual {
@@ -837,4 +839,23 @@ model StripeWebhookEvent {
   updatedAt   DateTime  @updatedAt
 
   @@index([status, updatedAt])
+}
+
+/// A one-time code an officer hands to a member so they can set their own
+/// portal password (first time, or after forgetting it). Only a keyed hash is
+/// stored, so the database never holds a usable code.
+model MemberActivationCode {
+  id        String    @id @default(cuid())
+  memberId  String
+  codeHash  String
+  issuedBy  String
+  createdAt DateTime  @default(now())
+  expiresAt DateTime
+  usedAt    DateTime?
+  /// Set when a newer code replaces this one.
+  revokedAt DateTime?
+  member    Member    @relation(fields: [memberId], references: [id], onDelete: Restrict)
+  issuer    User      @relation("ActivationIssuer", fields: [issuedBy], references: [id], onDelete: Restrict)
+
+  @@index([memberId, createdAt])
 }
