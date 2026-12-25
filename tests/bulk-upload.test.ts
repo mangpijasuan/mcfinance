@@ -38,7 +38,7 @@ describe('loan repayments', () => {
     const file = REPAYMENTS('ln-test-a,2026-01-05,100,Zelle,Fin,first', 'LN-TEST-A,1/10/2026,$50.00,,,', 'LN-TEST-B,2026-01-12,25,Cash,,')
     const p = await preview('loan-payments', file)
     expect(p.status).toBe(200)
-    expect(p.json.counts).toEqual({ add: 3, update: 0, unchanged: 0, error: 0, warnings: 0 })
+    expect(p.json.counts).toEqual({ add: 3, update: 0, unchanged: 0, skipped: 0, error: 0, warnings: 0 })
     expect(p.json.rows[0].summary).toBe(`LN-TEST-A · Test Member ${A} · 100 · 2026-01-05`)
     expect(await prisma.loanPayment.count()).toBe(0)
 
@@ -93,6 +93,21 @@ describe('loan repayments', () => {
       ['More than the $1,000.00 still owed on LN-TEST-B.'],
       ['More than the $1,000.00 still owed on LN-TEST-A, with the earlier rows for it in this file.'],
     ])
+  })
+
+  it('leaves out repayments already recorded when asked, and they do not count towards what is owed', async () => {
+    await prisma.loanPayment.create({ data: { paymentId: 'LP-OLD', loanId: 'LN-TEST-A', borrowerId: A, borrowerName: 'x', paymentDate: new Date('2026-01-02'), amount: 100 } })
+    signInAs('finance')
+    const file = REPAYMENTS('LN-TEST-A,2026-01-02,100', 'LN-TEST-A,2026-01-05,950')
+    const kept = await callRoute('data/import/loan-payments/preview', 'POST', { body: { csv: file } })
+    expect(kept.json.rows[1].warnings).toEqual(['More than the $1,000.00 still owed on LN-TEST-A, with the earlier rows for it in this file.'])
+    const skipped = await callRoute('data/import/loan-payments/preview', 'POST', { body: { csv: file, skipDuplicates: true } })
+    expect(skipped.json.counts).toMatchObject({ add: 1, skipped: 1, warnings: 0 })
+    expect(skipped.json.rows[0]).toMatchObject({ action: 'skipped', skipReason: 'Skipped: LP-OLD already has the same loan, date and amount.' })
+    const saved = await callRoute('data/import/loan-payments', 'POST', { body: { csv: file, fileHash: fileHash(file), fileName: 'r.csv', skipDuplicates: true } })
+    expect(saved.status).toBe(201)
+    expect(saved.json.added).toBe(1)
+    expect(await prisma.loanPayment.count()).toBe(2)
   })
 
   it('on the loan engine, refuses more than pays the loan off, counting the file’s earlier rows', async () => {

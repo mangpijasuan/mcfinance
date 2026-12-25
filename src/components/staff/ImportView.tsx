@@ -11,6 +11,7 @@ const ACTION: Record<RowResult['action'], { label: string; className: string }> 
   add: { label: 'Add', className: 'bg-green-100 text-green-800' },
   update: { label: 'Update', className: 'bg-blue-100 text-blue-800' },
   unchanged: { label: 'No change', className: 'bg-gray-100 text-gray-700' },
+  skipped: { label: 'Skipped', className: 'bg-gray-100 text-gray-700' },
   error: { label: 'Error', className: 'bg-red-100 text-red-800' },
 }
 
@@ -28,20 +29,35 @@ export function ImportPanel({ kind, heading = 'h2', showColumns = true }: { kind
   const [preview, setPreview] = useState<ImportPreview | null>(null)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
+  // Left out when a payment is already in the app (contributions and loan repayments); on unless switched off.
+  const [skipDuplicates, setSkipDuplicates] = useState(true)
+  const canSkip = kind === 'contributions' || kind === 'loan_payments'
   const [done, setDone] = useState<{ publicId: string; added: number; updated: number } | null>(null)
   const Heading = heading
+
+  async function check(csv: string, skip: boolean) {
+    setPreview(null); setError(''); setBusy(true)
+    const res = await fetch(`/api/data/import/${setup.path}/preview`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ csv, skipDuplicates: canSkip && skip }),
+    })
+    const data = await res.json().catch(() => null)
+    setBusy(false)
+    if (!res.ok) { setError(data?.error ?? 'The file could not be read.'); return }
+    setPreview(data)
+  }
 
   async function choose(f: File | undefined) {
     setPreview(null); setError(''); setDone(null)
     if (!f) { setFile(null); return }
     const csv = await f.text()
     setFile({ name: f.name, csv })
-    setBusy(true)
-    const res = await fetch(`/api/data/import/${setup.path}/preview`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ csv }) })
-    const data = await res.json().catch(() => null)
-    setBusy(false)
-    if (!res.ok) { setError(data?.error ?? 'The file could not be read.'); return }
-    setPreview(data)
+    await check(csv, skipDuplicates)
+  }
+
+  // Changing the option checks the same file again, so what is shown is what will be saved.
+  async function toggleSkip(on: boolean) {
+    setSkipDuplicates(on)
+    if (file) await check(file.csv, on)
   }
 
   async function run() {
@@ -49,7 +65,7 @@ export function ImportPanel({ kind, heading = 'h2', showColumns = true }: { kind
     setBusy(true); setError('')
     const res = await fetch(`/api/data/import/${setup.path}`, {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ csv: file.csv, fileHash: preview.fileHash, fileName: file.name }),
+      body: JSON.stringify({ csv: file.csv, fileHash: preview.fileHash, fileName: file.name, skipDuplicates: canSkip && skipDuplicates }),
     })
     const data = await res.json().catch(() => null)
     setBusy(false)
@@ -86,6 +102,12 @@ export function ImportPanel({ kind, heading = 'h2', showColumns = true }: { kind
             <Columns kind={kind} />
           </details>
         )}
+        {canSkip && (
+          <label className="mt-4 flex items-start gap-2 text-sm text-gray-800">
+            <input type="checkbox" className="mt-1" checked={skipDuplicates} disabled={busy} onChange={(e) => toggleSkip(e.target.checked)} />
+            <span><strong>Skip rows that are already in the app</strong> (same {kind === 'loan_payments' ? 'loan' : 'member'}, date and amount), so nothing is recorded twice. Recommended. Turn it off only if the same payment really was made twice.</span>
+          </label>
+        )}
         <div className="mt-4 flex flex-wrap items-center gap-3">
           <a href={`data:text/csv;charset=utf-8,${encodeURIComponent(setup.sample)}`} download={`${setup.path}-sample.csv`}
             className="inline-flex min-h-9 items-center gap-1.5 rounded-lg border border-gray-300 bg-white px-3 text-sm font-medium text-gray-800 hover:bg-gray-50">
@@ -113,7 +135,7 @@ export function ImportPanel({ kind, heading = 'h2', showColumns = true }: { kind
             <div>
               <p className="text-sm font-semibold text-gray-800">Preview: nothing has been saved yet</p>
               <p className="mt-0.5 text-sm text-gray-600">
-                {c!.add} to add{kind === 'members' ? ` · ${c!.update} to update · ${c!.unchanged} unchanged` : ''} · <span className={c!.error ? 'font-semibold text-red-700' : ''}>{c!.error} with errors</span>
+                {c!.add} to add{kind === 'members' ? ` · ${c!.update} to update · ${c!.unchanged} unchanged` : ''}{c!.skipped > 0 && <> · {c!.skipped} skipped (already in the app)</>} · <span className={c!.error ? 'font-semibold text-red-700' : ''}>{c!.error} with errors</span>
                 {c!.warnings > 0 && <> · {c!.warnings} to check</>}
               </p>
             </div>
@@ -135,6 +157,7 @@ export function ImportPanel({ kind, heading = 'h2', showColumns = true }: { kind
                 </span>
                 <div className="min-w-0 flex-1">
                   <p className="text-gray-900">{r.summary}</p>
+                  {r.skipReason && <p className="text-xs text-gray-600">{r.skipReason}</p>}
                   {r.changes?.map((ch) => <p key={ch.field} className="text-xs text-gray-600">{ch.field}: {ch.from || '(empty)'} → <strong>{ch.to}</strong></p>)}
                   {r.errors.map((m) => <p key={m} className="text-xs text-red-700">{m}</p>)}
                   {r.warnings.map((m) => <p key={m} className="flex items-start gap-1 text-xs text-amber-800"><AlertTriangle size={12} className="mt-0.5 shrink-0" aria-hidden /> {m}</p>)}

@@ -43,7 +43,7 @@ export const IMPORT_SETUPS: Record<ImportKind, ImportSetup> = {
     kind: 'contributions', path: 'contributions', permission: 'contributions.record',
     title: 'Import contributions',
     intro: 'Record a batch of contributions from a spreadsheet saved as CSV. Each one is recorded exactly as if typed in: receipt, monthly dues and the ledger.',
-    note: 'Only contributions not yet in the app belong in the file. Rows that look already recorded (same member, date and amount) are flagged in the preview.',
+    note: 'Only contributions not yet in the app belong in the file. Rows already in the app (same member, date and amount) are skipped when “Skip rows that are already in the app” is ticked (it is by default), or flagged in the preview when it is not.',
     columns: [
       { name: 'Member ID', note: 'Required, e.g. MC-10001.' },
       { name: 'Paid on', note: 'Required: YYYY-MM-DD or M/D/YYYY. Not in the future.' },
@@ -73,7 +73,7 @@ export const IMPORT_SETUPS: Record<ImportKind, ImportSetup> = {
     kind: 'loan_payments', path: 'loan-payments', permission: 'loan_payments.record',
     title: 'Import loan repayments',
     intro: 'Record a batch of loan repayments from a spreadsheet saved as CSV. Each one is recorded exactly as if typed in on the Repayments page: the loan’s balance, schedule and the ledger.',
-    note: 'Only repayments not yet in the app belong in the file. A repayment can’t be more than pays the loan off; rows that look already recorded are flagged in the preview.',
+    note: 'Only repayments not yet in the app belong in the file. A repayment can’t be more than pays the loan off. Rows already in the app are skipped when “Skip rows that are already in the app” is ticked (it is by default), or flagged in the preview when it is not.',
     columns: [
       { name: 'Loan ID', note: 'Required: the loan’s ID, as on the Loans page.' },
       { name: 'Paid on', note: 'Required: YYYY-MM-DD or M/D/YYYY. Not in the future.' },
