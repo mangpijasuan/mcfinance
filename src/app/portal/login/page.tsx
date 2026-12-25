@@ -1,6 +1,7 @@
 'use client'
 import { useState } from 'react'
 import { signIn } from 'next-auth/react'
+import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { ArrowRight, Lock } from 'lucide-react'
 import { APP_NAME } from '@/lib/brand'
@@ -55,8 +56,11 @@ export default function PortalLoginPage() {
             <button type="submit" disabled={loading} className={`${button.primary} w-full min-h-11`}>
               {loading ? 'Signing in…' : <>Sign in <ArrowRight size={16} aria-hidden /></>}
             </button>
-            <p className="flex items-start justify-center gap-1.5 text-center text-xs text-gray-500">
-              <Lock size={12} className="mt-0.5 shrink-0" aria-hidden /> Forgot your password? A club officer can reset it for you.
+            <p className="text-center text-sm text-gray-700">
+              First time here, or lost your password? <Link href="/portal/claim" className="font-medium text-navy underline underline-offset-2">Use your activation code</Link>
+            </p>
+            <p className="flex items-start justify-center gap-1.5 text-center text-xs text-gray-600">
+              <Lock size={12} className="mt-0.5 shrink-0" aria-hidden /> No code yet? A club officer can give you one.
             </p>
           </form>
 
