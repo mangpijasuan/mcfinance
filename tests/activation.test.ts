@@ -95,6 +95,25 @@ describe('the officer: one click for everyone', () => {
     expect((await issue({ memberIds: many })).status).toBe(400) // on screen: at most 10
   })
 
+  it('makes a sheet for a pasted batch, leaving out who can already sign in and saying why', async () => {
+    signInAs('administrator')
+    const res = await issue({ memberIds: ['mc-new-1', 'MC-NEW-2', TEST_IDS.member, 'MC-NOBODY', 'MC-GONE-1'], unclaimedOnly: true }, 'pdf')
+    expect(res.status).toBe(200)
+    expect(res.headers.get('x-codes-issued')).toBe('2')
+    expect(res.headers.get('x-codes-skipped')).toBe('3')
+    expect(JSON.parse(decodeURIComponent(res.headers.get('x-codes-skipped-list')!))).toEqual([
+      { memberId: TEST_IDS.member, reason: 'already has portal access' },
+      { memberId: 'MC-NOBODY', reason: 'not found' },
+      { memberId: 'MC-GONE-1', reason: 'not an active member' },
+    ])
+    const rows = await prisma.memberActivationCode.findMany({ orderBy: { memberId: 'asc' } })
+    expect(rows.map(r => r.memberId)).toEqual(['MC-NEW-1', 'MC-NEW-2'])
+    // Asking again replaces the same two codes; the earlier ones stop working.
+    await issue({ memberIds: ['MC-NEW-1', 'MC-NEW-2'], unclaimedOnly: true }, 'pdf')
+    expect((await prisma.memberActivationCode.findMany({ where: { revokedAt: null } })).length).toBe(2)
+    expect(await prisma.memberActivationCode.count()).toBe(4)
+  })
+
   it('gives a lost password a new code, shows it on screen, and skips who cannot have one', async () => {
     signInAs('administrator')
     const res = await issue({ memberIds: ['mc-new-1', 'MC-GONE-1', 'MC-NOBODY'] })

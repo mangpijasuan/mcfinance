@@ -4,6 +4,7 @@ import { badRequest, readJsonObject } from '@/lib/http'
 import { auditContext } from '@/modules/audit'
 import { requirePermission } from '@/modules/auth'
 import { issueActivationCodes, unclaimedMemberIds } from '@/modules/auth/activation'
+import { portalAccessFor } from '@/modules/auth/memberLogins'
 import { activationSheetPdf } from '@/modules/auth/activationSheet'
 
 const MAX_MEMBERS = 500
@@ -19,8 +20,10 @@ export async function GET() {
 // New one-time codes, as a printable sheet of slips (?format=pdf, the default),
 // or on screen for a few members (?format=json, at most 10). Body: { all: true }
 // for every active member who cannot sign in yet, or { memberIds: ["MC-…"] }
-// (a lost password: a new code replaces the old one). The codes are shown
-// once and never stored; only a hash is kept.
+// (a lost password: a new code replaces the old one). With "unclaimedOnly": true
+// (a batch of first invitations) members who can already sign in are left
+// alone and reported as skipped. The codes are shown once and never stored;
+// only a hash is kept.
 export async function POST(req: NextRequest) {
   const auth = await requirePermission('members.portal_access')
   if (auth.error) return auth.error
@@ -37,7 +40,14 @@ export async function POST(req: NextRequest) {
   if (ids.length > MAX_MEMBERS) return badRequest(`At most ${MAX_MEMBERS} members at a time.`)
   if (format === 'json' && ids.length > MAX_ON_SCREEN) return badRequest(`Codes are shown on screen for at most ${MAX_ON_SCREEN} members; download the sheet instead.`)
 
-  const result = await prisma.$transaction((tx) => issueActivationCodes(tx, ids, auth.principal.id, auditContext(req, auth.principal)))
+  let alreadyActive: { memberId: string; reason: string }[] = []
+  if (body.unclaimedOnly === true) {
+    const active = await portalAccessFor(prisma, ids)
+    alreadyActive = ids.filter((id) => active.has(id)).map((memberId) => ({ memberId, reason: 'already has portal access' }))
+    ids = ids.filter((id) => !active.has(id))
+  }
+  const issued = await prisma.$transaction((tx) => issueActivationCodes(tx, ids, auth.principal.id, auditContext(req, auth.principal)))
+  const result = { issued: issued.issued, skipped: [...alreadyActive, ...issued.skipped] }
   const headers = { 'Cache-Control': 'no-store' }
   if (format === 'json') {
     return NextResponse.json({
@@ -52,6 +62,8 @@ export async function POST(req: NextRequest) {
       ...headers, 'Content-Type': 'application/pdf',
       'Content-Disposition': 'attachment; filename="MC-Finance-activation-codes.pdf"',
       'X-Codes-Issued': String(result.issued.length), 'X-Codes-Skipped': String(result.skipped.length),
+      // Who was left out and why (the first 60), for the screen to show.
+      'X-Codes-Skipped-List': encodeURIComponent(JSON.stringify(result.skipped.slice(0, 60))),
     },
   })
 }
