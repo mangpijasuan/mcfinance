@@ -28,7 +28,7 @@ The database stays the club's official record. An import changes it only through
 
 **Warnings** don't stop an import, but are worth a look:
 - a new member whose name is already in the app, or twice in the file;
-- a contribution that looks already recorded (same member, date and amount), or appears twice in the file;
+- a contribution that looks already recorded (same member, date and amount), or appears twice in the file (see "Skip rows that are already in the app" below);
 - a payment for an inactive member;
 - a loan repayment that looks already recorded, or is more than a loan made before the loan engine still owes.
 
@@ -104,3 +104,12 @@ Each repayment is recorded exactly as one typed in on the **Repayments** page:
 - **Size:** up to 1 MB and 2,000 rows per file. Split larger files.
 - **Columns:** they are found by name in the first row, in any order. Other columns are ignored and listed in the preview. Each upload has a **sample file** to start from.
 - **Formulas:** cells are read as text. The apostrophe the export adds in front of formula-looking text is removed on import.
+
+## Skipping what is already in the app
+
+For **contributions** and **loan repayments**, the upload card has a box, ticked by default: **Skip rows that are already in the app** (same member or loan, same date, same amount). A row that matches a payment already recorded is left out of the import, shown in the preview as **Skipped** with the receipt number it matches, and counted separately ("N skipped"). Only the rest is recorded, so a file that overlaps what is already there cannot double-count.
+
+- The check needs an exact match. A payment recorded on a different date, or for a different amount, is not recognised, so check the **Monthly report** against the sheet after a big upload.
+- Two identical rows **inside the same file** are still only a warning ("to check"): they may be two real payments.
+- Untick the box only when the same payment really was made twice.
+- If every row is already in the app, the upload says so and records nothing. The result is written to the audit log with the number skipped.

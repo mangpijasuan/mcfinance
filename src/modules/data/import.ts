@@ -31,12 +31,14 @@ export class ImportError extends Error {}
 export type RowResult = {
   /** The row's line in the file (the header is line 1). */
   line: number
-  action: 'add' | 'update' | 'unchanged' | 'error'
+  action: 'add' | 'update' | 'unchanged' | 'skipped' | 'error'
   summary: string
   /** What would change, field by field (members). */
   changes?: { field: string; from: string | null; to: string }[]
   errors: string[]
   warnings: string[]
+  /** Why a row was left out of the import (a duplicate skipped on request). */
+  skipReason?: string
 }
 
 export type ImportPreview = {
@@ -44,7 +46,7 @@ export type ImportPreview = {
   fileHash: string
   rows: RowResult[]
   ignoredColumns: string[]
-  counts: { add: number; update: number; unchanged: number; error: number; warnings: number }
+  counts: { add: number; update: number; unchanged: number; skipped: number; error: number; warnings: number }
   alreadyImported: { publicId: string; at: Date } | null
 }
 
@@ -147,7 +149,7 @@ function summarize(kind: ImportKind, hash: string, rows: RowResult[], ignored: s
   const count = (a: RowResult['action']) => rows.filter((r) => r.action === a).length
   return {
     kind, fileHash: hash, rows, ignoredColumns: ignored, alreadyImported: already,
-    counts: { add: count('add'), update: count('update'), unchanged: count('unchanged'), error: count('error'), warnings: rows.reduce((n, r) => n + r.warnings.length, 0) },
+    counts: { add: count('add'), update: count('update'), unchanged: count('unchanged'), skipped: count('skipped'), error: count('error'), warnings: rows.reduce((n, r) => n + r.warnings.length, 0) },
   }
 }
 
@@ -215,7 +217,7 @@ async function planMembers(p: Parsed, canUpdate: boolean) {
 
 type ContributionPlan = { line: number; memberId: string; paymentDate: Date; amountCents: number; paymentMethod: string | null; receivedBy: string | null; comments: string | null; category: 'dues' | 'voluntary' }
 
-async function planContributions(p: Parsed) {
+async function planContributions(p: Parsed, skipDuplicates = false) {
   const members = new Map((await prisma.member.findMany({ select: { id: true, legalName: true, status: true } })).map((m) => [m.id.toUpperCase(), m]))
   const existing = await prisma.contribution.findMany({ where: { reversedAt: null }, select: { memberId: true, paymentDate: true, amountCents: true, transactionId: true } })
   const recorded = new Map(existing.map((c) => [`${c.memberId}|${c.paymentDate.toISOString().slice(0, 10)}|${c.amountCents}`, c.transactionId]))
@@ -241,6 +243,13 @@ async function planContributions(p: Parsed) {
 
     if (!r.errors.length) {
       const key = `${member!.id}|${paymentDate!.toISOString().slice(0, 10)}|${amountCents}`
+      if (recorded.has(key) && skipDuplicates) {
+        // Already in the app: left out, and said so, rather than recorded twice.
+        r.action = 'skipped'
+        r.skipReason = `Skipped: ${recorded.get(key)} already has the same member, date and amount.`
+        rows.push(r)
+        continue
+      }
       if (recorded.has(key)) r.warnings.push(`Looks already recorded: ${recorded.get(key)} has the same member, date and amount.`)
       if (inFile.has(key)) r.warnings.push(`Same member, date and amount as line ${inFile.get(key)}.`)
       inFile.set(key, line)
@@ -279,7 +288,7 @@ type LoanPaymentPlan = { line: number; loanId: string; paymentDate: Date; amount
  * loan engine a loan cannot take more than pays it off, counting the
  * file's earlier rows for the same loan.
  */
-async function planLoanPayments(p: Parsed) {
+async function planLoanPayments(p: Parsed, skipDuplicates = false) {
   const loans = new Map((await prisma.loan.findMany({
     select: { loanId: true, borrowerName: true, lifecycle: true, principalCents: true, balanceRemaining: true },
   })).map((l) => [l.loanId.toUpperCase(), l]))
@@ -305,6 +314,17 @@ async function planLoanPayments(p: Parsed) {
       if (blocked) r.errors.push(blocked)
     }
     const { paymentDate, amountCents } = dateAndAmount(dateText, amountText, r.errors)
+
+    // A payment already in the app is left out first, so it never counts towards what is still owed.
+    if (skipDuplicates && !r.errors.length) {
+      const dup = recorded.get(`${loan!.loanId}|${paymentDate!.toISOString().slice(0, 10)}|${amountCents}`)
+      if (dup) {
+        r.action = 'skipped'
+        r.skipReason = `Skipped: ${dup} already has the same loan, date and amount.`
+        rows.push(r)
+        continue
+      }
+    }
 
     if (!r.errors.length) {
       const owed = (owedInFile.get(loan!.loanId) ?? 0) + amountCents
@@ -376,14 +396,16 @@ async function planReversals(p: Parsed) {
   return { rows, plans }
 }
 
-const PLANNERS: Record<ImportKind, (p: Parsed, opts: { canUpdateMembers: boolean }) => Promise<{ rows: RowResult[]; plans: unknown[] }>> = {
+type AnalyseOptions = { canUpdateMembers: boolean; skipDuplicates?: boolean }
+
+const PLANNERS: Record<ImportKind, (p: Parsed, opts: AnalyseOptions) => Promise<{ rows: RowResult[]; plans: unknown[] }>> = {
   members: (p, opts) => planMembers(p, opts.canUpdateMembers),
-  contributions: (p) => planContributions(p),
-  loan_payments: (p) => planLoanPayments(p),
+  contributions: (p, opts) => planContributions(p, opts.skipDuplicates),
+  loan_payments: (p, opts) => planLoanPayments(p, opts.skipDuplicates),
   contribution_reversals: (p) => planReversals(p),
 }
 
-async function analyse(kind: ImportKind, csv: string, opts: { canUpdateMembers: boolean }) {
+async function analyse(kind: ImportKind, csv: string, opts: AnalyseOptions) {
   const hash = fileHash(csv)
   const parsed = readFile(kind, csv)
   const planned = await PLANNERS[kind](parsed, opts)
@@ -393,7 +415,7 @@ async function analyse(kind: ImportKind, csv: string, opts: { canUpdateMembers: 
 }
 
 /** What the import would do. Saves nothing. */
-export async function previewImport(kind: ImportKind, csv: string, opts: { canUpdateMembers: boolean }): Promise<ImportPreview> {
+export async function previewImport(kind: ImportKind, csv: string, opts: AnalyseOptions): Promise<ImportPreview> {
   return (await analyse(kind, csv, opts)).preview
 }
 
@@ -407,13 +429,17 @@ export type ImportResult = { publicId: string; added: number; updated: number; p
  */
 export async function applyImport(
   kind: ImportKind, csv: string,
-  input: { fileHash: string; fileName?: string; canUpdateMembers: boolean; principal?: StaffPrincipal }, ctx: AuditContext,
+  input: { fileHash: string; fileName?: string; canUpdateMembers: boolean; skipDuplicates?: boolean; principal?: StaffPrincipal }, ctx: AuditContext,
 ): Promise<ImportResult> {
   const { preview, plans } = await analyse(kind, csv, input)
   if (preview.fileHash !== input.fileHash) throw new ImportError('The file is not the one previewed. Preview it again.')
   if (preview.alreadyImported) throw new ImportError(`This file was already imported (${preview.alreadyImported.publicId}).`)
   if (preview.counts.error) throw new ImportError(`${preview.counts.error} ${preview.counts.error === 1 ? 'row has' : 'rows have'} errors. Fix them in the spreadsheet and preview again.`)
-  if (!plans.length) throw new ImportError('There is nothing to import: every row is already as in the app.')
+  if (!plans.length) {
+    throw new ImportError(preview.counts.skipped > 0
+      ? `There is nothing to import: all ${preview.counts.skipped} rows were left out because they are already in the app.`
+      : 'There is nothing to import: every row is already as in the app.')
+  }
 
   const publicId = nextPublicId('IMP')
   const metadata = { importId: publicId }
@@ -469,7 +495,7 @@ export async function applyImport(
     })
     await recordAudit(tx, ctx, {
       action: 'data.import', entityType: 'data_import', entityId: publicId,
-      metadata: { kind, fileName: input.fileName ?? null, rows: preview.rows.length, added, updated, fileHash: preview.fileHash },
+      metadata: { kind, fileName: input.fileName ?? null, rows: preview.rows.length, added, updated, skipped: preview.counts.skipped, skipDuplicates: input.skipDuplicates === true, fileHash: preview.fileHash },
     })
   }, { timeout: 120_000, maxWait: 10_000 })
   return { publicId, added, updated, preview }

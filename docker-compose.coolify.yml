@@ -1,0 +1,102 @@
+# MC Finance on Coolify (docs/operations/deploy-coolify.md).
+#
+# The same app and database as docker-compose.hetzner.yml, without Caddy:
+# Coolify's own proxy (Traefik or Caddy) takes ports 80/443, gets the HTTPS
+# certificates and routes each address to a service. Every setting below is
+# an environment variable you fill in under the application's "Environment
+# Variables" in Coolify (nothing secret lives in this file or in git).
+name: mcfinancial
+
+services:
+  postgres:
+    image: postgres:16
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: mcfinancial
+      POSTGRES_USER: mcfinancial
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U mcfinancial -d mcfinancial"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  app:
+    build:
+      context: .
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    # Applies any new database migrations, then starts. Take a backup before a deployment that adds one.
+    command: ["sh", "-c", "npx prisma migrate deploy && npm run start"]
+    volumes:
+      # Club files kept outside the code (Zelle QR code, Apple Wallet signing files), read-only for the app.
+      - club_files:/app/club:ro
+    environment:
+      # Staff on ADMIN_HOST, members on APP_HOST; each only sees its own pages.
+      ADMIN_HOST: ${DOMAIN:?Set DOMAIN (the staff address, e.g. admin.mcfinance.us)}
+      APP_HOST: ${APP_DOMAIN:-}
+      DATABASE_URL: postgresql://mcfinancial:${POSTGRES_PASSWORD}@postgres:5432/mcfinancial?schema=public
+      NEXTAUTH_URL: ${NEXTAUTH_URL:?Set NEXTAUTH_URL (https:// plus the staff address)}
+      NEXTAUTH_SECRET: ${NEXTAUTH_SECRET:?Set NEXTAUTH_SECRET}
+      MFA_ENCRYPTION_KEY: ${MFA_ENCRYPTION_KEY:?Set MFA_ENCRYPTION_KEY}
+      SECURITY_ALERT_EMAIL: ${SECURITY_ALERT_EMAIL:-}
+      LEDGER_ALERT_EMAIL: ${LEDGER_ALERT_EMAIL:-}
+      PAYMENT_ALERT_EMAIL: ${PAYMENT_ALERT_EMAIL:-}
+      MAKER_CHECKER_ENFORCED: ${MAKER_CHECKER_ENFORCED:-false}
+      LATE_FEES_ENABLED: ${LATE_FEES_ENABLED:-false}
+      LEDGER_READS: ${LEDGER_READS:-false}
+      CLUB_TIME_ZONE: ${CLUB_TIME_ZONE:-America/Chicago}
+      DUES_TRACKING_START: ${DUES_TRACKING_START:-2026-01}
+      RESEND_API_KEY: ${RESEND_API_KEY:-}
+      ADMIN_EMAIL: ${ADMIN_EMAIL:-}
+      EMAIL_FROM: ${EMAIL_FROM:-}
+      ADMIN_SEED_EMAIL: ${ADMIN_SEED_EMAIL:-}
+      SUPPORT_EMAIL: ${SUPPORT_EMAIL:-}
+      STRIPE_SECRET_KEY: ${STRIPE_SECRET_KEY:-}
+      STRIPE_WEBHOOK_SECRET: ${STRIPE_WEBHOOK_SECRET:-}
+      ZELLE_RECIPIENT_NAME: ${ZELLE_RECIPIENT_NAME:-}
+      ZELLE_RECIPIENT_EMAIL: ${ZELLE_RECIPIENT_EMAIL:-}
+      QBO_CLIENT_ID: ${QBO_CLIENT_ID:-}
+      QBO_CLIENT_SECRET: ${QBO_CLIENT_SECRET:-}
+      QBO_REDIRECT_URI: ${QBO_REDIRECT_URI:-}
+      QBO_ENVIRONMENT: ${QBO_ENVIRONMENT:-production}
+      GOOGLE_SHEETS_EXPORT_ID: ${GOOGLE_SHEETS_EXPORT_ID:-}
+      GOOGLE_SERVICE_ACCOUNT_EMAIL: ${GOOGLE_SERVICE_ACCOUNT_EMAIL:-}
+      GOOGLE_SERVICE_ACCOUNT_KEY: ${GOOGLE_SERVICE_ACCOUNT_KEY:-}
+      LOAN_COSIGNER_REQUIRED: ${LOAN_COSIGNER_REQUIRED:-false}
+      LOAN_COSIGNER_ELIGIBILITY: ${LOAN_COSIGNER_ELIGIBILITY:-false}
+      LOAN_TERM_BANDS: ${LOAN_TERM_BANDS:-false}
+      WITHDRAWAL_BLOCKED_BY_LOANS: ${WITHDRAWAL_BLOCKED_BY_LOANS:-false}
+      WITHDRAWAL_LIQUIDITY_CHECK: ${WITHDRAWAL_LIQUIDITY_CHECK:-false}
+      FULL_EXIT_WHOLE_BALANCE: ${FULL_EXIT_WHOLE_BALANCE:-false}
+      APPLE_WALLET_PASS_TYPE_ID: ${APPLE_WALLET_PASS_TYPE_ID:-}
+      APPLE_WALLET_TEAM_ID: ${APPLE_WALLET_TEAM_ID:-}
+      APPLE_WALLET_KEY_PASSPHRASE: ${APPLE_WALLET_KEY_PASSPHRASE:-}
+      MC_REWARDS_ENABLED: ${MC_REWARDS_ENABLED:-false}
+      MC_MEMBERSHIP_ACCRUAL_ENABLED: ${MC_MEMBERSHIP_ACCRUAL_ENABLED:-false}
+      MC_EARN_SIMULATOR_ENABLED: ${MC_EARN_SIMULATOR_ENABLED:-false}
+    healthcheck:
+      test: ["CMD-SHELL", "node -e \"fetch('http://127.0.0.1:3000/api/health').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))\""]
+      interval: 20s
+      timeout: 5s
+      retries: 5
+      start_period: 60s
+
+  # The public website: static pages only, never reaches the app or the database.
+  # Give it the public address(es) in Coolify; leave its domain empty until the site is approved.
+  www:
+    image: caddy:2
+    restart: unless-stopped
+    environment:
+      APP_DOMAIN: ${APP_DOMAIN:-}
+    volumes:
+      - ./deploy/coolify/www.Caddyfile:/etc/caddy/Caddyfile:ro
+      - ./apps/web/public:/srv/www:ro
+
+volumes:
+  postgres_data:
+  club_files:

@@ -21,6 +21,9 @@
 #   BACKUP_HEALTHCHECK_URL      optional; pinged on success, <url>/fail on failure
 #   BACKUP_DATABASE_URL         optional; dump this URL with the local pg_dump instead
 #                               of the docker compose postgres service
+#   BACKUP_PG_CONTAINER         optional; the name of a running postgres container (for
+#                               example on Coolify, where there is no compose file next
+#                               to this script): dumped with `docker exec`
 set -euo pipefail
 
 cd "$(dirname "$0")/../.."
@@ -67,6 +70,8 @@ tmp_file="$LOCAL_DIR/.$name.partial"
 log "dumping and encrypting"
 if [ -n "${BACKUP_DATABASE_URL:-}" ]; then
   pg_dump --format=custom "$BACKUP_DATABASE_URL"
+elif [ -n "${BACKUP_PG_CONTAINER:-}" ]; then
+  docker exec -i "$BACKUP_PG_CONTAINER" pg_dump --format=custom -U "$DB_USER" "$DB_NAME"
 else
   docker compose -f "$COMPOSE_FILE" exec -T postgres pg_dump --format=custom -U "$DB_USER" "$DB_NAME"
 fi | age --encrypt --recipients-file "$BACKUP_AGE_RECIPIENTS_FILE" --output "$tmp_file"
