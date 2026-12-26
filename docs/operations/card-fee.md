@@ -41,7 +41,7 @@ CARD_FEE_PERCENT="3"
 1. Open the club's Stripe account and add its bank account.
 2. *Settings → Payment methods*: turn on **Cards** (with Apple Pay and Google Pay) and **ACH Direct Debit**.
 3. *Settings → Branding*: the logo, colours and name members see.
-4. *Settings → Payment methods → Apple Pay*: add the member app's domain (the real `app.` address, once `mcfinancial.us` exists; Apple Pay does not work on the trial `sslip.io` address).
+4. *Settings → Payment methods → Apple Pay*: add the member app's domain (the real `app.` address, once `mcfinance.us` exists; Apple Pay does not work on the trial `sslip.io` address).
 5. *Developers → Webhooks*: add `https://<member app address>/api/webhooks/stripe` for `checkout.session.completed`, `checkout.session.async_payment_succeeded`, `checkout.session.async_payment_failed`, `checkout.session.expired`, and the `charge.refunded` / `charge.dispute.*` events. Put the key and the signing secret in `.env.production` as `STRIPE_SECRET_KEY` and `STRIPE_WEBHOOK_SECRET`.
 6. Make one real test: a small payment by bank, then one by card, and check each appears in *Contributions* with the right amount.
 
